@@ -22,6 +22,7 @@
 import { serviceClient } from "@/lib/db/client";
 import { captureLead, type LeadKind } from "@/lib/leads/capture";
 import { captureLeadHubspot } from "@/lib/leads/captureHubspot";
+import { clientIp, ipRateLimited } from "@/lib/leads/ipThrottle";
 import { activeBackend } from "@/lib/crm";
 
 export const dynamic = "force-dynamic";
@@ -63,38 +64,6 @@ function authorized(req: Request, bodyKey: string | null): boolean {
   const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   const header = req.headers.get("x-api-key");
   return bearer === expected || header === expected || bodyKey === expected;
-}
-
-// Per-IP throttle for the public form flows (migration 078). Applied only when a
-// client IP is available (e.g. forwarded by the developer-docs edge function).
-const RATE_HOURLY = 8;
-const RATE_DAILY = 25;
-
-function clientIp(req: Request, bodyIp: string | null): string | null {
-  if (bodyIp) return bodyIp;
-  const first = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim();
-  return first || null;
-}
-
-/** True when the IP is over its hourly/daily cap and should be rejected. Records
- *  the hit otherwise. Fail-open: any DB error (incl. the table not yet migrated)
- *  returns false so a genuine lead is never blocked. */
-async function ipRateLimited(ip: string, source: string | null): Promise<boolean> {
-  try {
-    const db = serviceClient();
-    const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
-    const { data, error } = await db
-      .from("lead_ip_hits").select("created_at").eq("ip", ip).gte("created_at", dayAgo);
-    if (error) return false;
-    const rows = (data ?? []) as { created_at: string }[];
-    if (rows.length >= RATE_DAILY) return true;
-    const hourAgo = Date.now() - 3_600_000;
-    if (rows.filter((r) => new Date(r.created_at).getTime() >= hourAgo).length >= RATE_HOURLY) return true;
-    await db.from("lead_ip_hits").insert({ ip, source });
-    return false;
-  } catch {
-    return false;
-  }
 }
 
 export async function POST(req: Request): Promise<Response> {

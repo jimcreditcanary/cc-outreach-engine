@@ -22,6 +22,7 @@ const PUBLIC_PREFIXES = [
   "/m", // public merchant onboarding form — guarded by its unguessable token
   "/u", // public UBO document-upload form — guarded by its unguessable token
   "/share", // public third-party review share — guarded by share token + email one-time link
+  "/lead", // public developer-docs double opt-in detail page — guarded by its unguessable token
 ];
 
 // Pages allowed inside an <iframe> — the embeddable lead/booking forms.
