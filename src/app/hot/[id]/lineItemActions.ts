@@ -8,6 +8,8 @@
 import { revalidatePath } from "next/cache";
 import { serviceClient } from "@/lib/db/client";
 import { currentUserId } from "@/lib/auth/owner";
+import { getLocalDealLineItems } from "@/lib/deals/lineItems";
+import { revenueFromLineItems, setDealAmount } from "@/lib/hubspot/repo";
 
 const str = (v: FormDataEntryValue | null): string | null => {
   const s = String(v ?? "").trim();
@@ -19,6 +21,21 @@ const num = (v: FormDataEntryValue | null): number | null => {
   const n = Number(s.replace(/[£$,]/g, ""));
   return Number.isFinite(n) ? n : null;
 };
+
+// After any edit, recompute the deal's total from its line items and push it to
+// HubSpot's deal Amount, so the /deals board and HubSpot agree with the deal
+// page. Best-effort: a HubSpot hiccup must never fail the edit. Revalidates both
+// the deal page (chart + header) and the board.
+async function syncDealAfterEdit(dealId: string): Promise<void> {
+  try {
+    const items = await getLocalDealLineItems(serviceClient(), dealId);
+    await setDealAmount(dealId, items.length ? revenueFromLineItems(items, null).tcv : null);
+  } catch {
+    /* best-effort — the edit already persisted */
+  }
+  revalidatePath(`/hot/${dealId}`);
+  revalidatePath("/deals");
+}
 
 export async function addDealLineItem(formData: FormData): Promise<void> {
   if (!(await currentUserId())) return;
@@ -38,7 +55,7 @@ export async function addDealLineItem(formData: FormData): Promise<void> {
     term: str(formData.get("term")),
     sort_order: nextOrder,
   });
-  revalidatePath(`/hot/${dealId}`);
+  await syncDealAfterEdit(dealId);
 }
 
 export async function updateDealLineItem(formData: FormData): Promise<void> {
@@ -55,7 +72,7 @@ export async function updateDealLineItem(formData: FormData): Promise<void> {
     term: str(formData.get("term")),
     updated_at: new Date().toISOString(),
   }).eq("id", id).eq("hubspot_deal_id", dealId);
-  revalidatePath(`/hot/${dealId}`);
+  await syncDealAfterEdit(dealId);
 }
 
 export async function deleteDealLineItem(formData: FormData): Promise<void> {
@@ -65,5 +82,5 @@ export async function deleteDealLineItem(formData: FormData): Promise<void> {
   if (!id || !dealId) return;
   const db = serviceClient();
   await db.from("deal_line_items").delete().eq("id", id).eq("hubspot_deal_id", dealId);
-  revalidatePath(`/hot/${dealId}`);
+  await syncDealAfterEdit(dealId);
 }

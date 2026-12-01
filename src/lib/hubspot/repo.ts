@@ -708,6 +708,101 @@ export async function setDealOwner(dealId: string, ownerId: string | null): Prom
   invalidateCache();
 }
 
+/** Write a deal's Amount (whole-currency). Used to keep HubSpot's deal amount in
+ *  step with the veepveep-native line items once they drive the revenue model. */
+export async function setDealAmount(dealId: string, amount: number | null): Promise<void> {
+  await hsFetch(`/crm/v3/objects/deals/${dealId}`, { method: "PATCH", body: { properties: { amount: amount == null ? "" : String(Math.round(amount)) } } });
+  invalidateCache();
+}
+
+export interface DealActivity { next_meeting_at: string | null; next_meeting_name: string | null; last_contacted: string | null }
+
+// Activity props carried by deals, companies AND contacts — each object's "next
+// meeting" + "last contacted" rollup.
+const ACTIVITY_PROPS = ["hs_next_meeting_start_time", "hs_next_meeting_name", "notes_last_contacted"] as const;
+
+type AssocBatch = { results?: { from?: { id?: string | number }; to?: { toObjectId?: string | number; id?: string | number }[] }[] };
+
+/** Map a v4 batch-association response to fromId → toIds[]. */
+function assocToMap(res: AssocBatch): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const r of res.results ?? []) {
+    const from = r.from?.id != null ? String(r.from.id) : null;
+    if (!from) continue;
+    m.set(from, (r.to ?? []).map((t) => String(t.toObjectId ?? t.id ?? "")).filter(Boolean));
+  }
+  return m;
+}
+
+/** Batch-read a set of objects for the activity props → id → props. Chunks to
+ *  HubSpot's 100-per-batch limit. */
+async function readActivityProps(objectType: "companies" | "contacts", ids: string[]): Promise<Map<string, Record<string, string | null | undefined>>> {
+  const out = new Map<string, Record<string, string | null | undefined>>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const res = await hsFetch<{ results?: HsObj[] }>(`/crm/v3/objects/${objectType}/batch/read`, {
+      method: "POST",
+      body: { properties: [...ACTIVITY_PROPS], inputs: chunk.map((id) => ({ id })) },
+      cacheTtl: READ_TTL,
+    });
+    for (const o of res.results ?? []) out.set(String(o.id), o.properties ?? {});
+  }
+  return out;
+}
+
+/** Enrich each deal's "next meeting" and "last contacted" by looking ACROSS the
+ *  deal, its company and ALL its associated contacts — not just the deal's own
+ *  rollup. Next meeting = the soonest upcoming across them; last contacted = the
+ *  most recent across them. Best-effort: returns each deal's own values on any
+ *  failure, so the board never breaks. One batch call per association + per
+ *  object type (≤100 deals/page). */
+export async function enrichDealActivity(
+  deals: { id: string; next_meeting_at?: string | null; next_meeting_name?: string | null; last_contacted?: string | null }[],
+): Promise<Map<string, DealActivity>> {
+  const out = new Map<string, DealActivity>();
+  for (const d of deals) out.set(d.id, { next_meeting_at: d.next_meeting_at ?? null, next_meeting_name: d.next_meeting_name ?? null, last_contacted: d.last_contacted ?? null });
+  if (!deals.length) return out;
+  try {
+    const inputs = deals.map((d) => ({ id: d.id }));
+    const [coAssoc, ctAssoc] = await Promise.all([
+      hsFetch<AssocBatch>(`/crm/v4/associations/deals/companies/batch/read`, { method: "POST", body: { inputs }, cacheTtl: READ_TTL }),
+      hsFetch<AssocBatch>(`/crm/v4/associations/deals/contacts/batch/read`, { method: "POST", body: { inputs }, cacheTtl: READ_TTL }),
+    ]);
+    const coByDeal = assocToMap(coAssoc);
+    const ctByDeal = assocToMap(ctAssoc);
+    const companyIds = [...new Set([...coByDeal.values()].flat())];
+    const contactIds = [...new Set([...ctByDeal.values()].flat())];
+    const [coProps, ctProps] = await Promise.all([
+      companyIds.length ? readActivityProps("companies", companyIds) : Promise.resolve(new Map()),
+      contactIds.length ? readActivityProps("contacts", contactIds) : Promise.resolve(new Map()),
+    ]);
+
+    for (const d of deals) {
+      const own = out.get(d.id)!;
+      const meetings: { at: string; name: string | null }[] = [];
+      let lastContacted = own.last_contacted;
+      if (own.next_meeting_at) meetings.push({ at: own.next_meeting_at, name: own.next_meeting_name });
+      const related: Record<string, string | null | undefined>[] = [
+        ...(coByDeal.get(d.id) ?? []).map((id) => coProps.get(id)).filter(Boolean) as Record<string, string | null | undefined>[],
+        ...(ctByDeal.get(d.id) ?? []).map((id) => ctProps.get(id)).filter(Boolean) as Record<string, string | null | undefined>[],
+      ];
+      for (const p of related) {
+        const nm = p.hs_next_meeting_start_time;
+        if (nm) meetings.push({ at: nm, name: p.hs_next_meeting_name ?? null });
+        const lc = p.notes_last_contacted;
+        if (lc && (!lastContacted || lc > lastContacted)) lastContacted = lc;
+      }
+      // Soonest upcoming meeting across all the related records.
+      meetings.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      const next = meetings[0] ?? null;
+      out.set(d.id, { next_meeting_at: next?.at ?? null, next_meeting_name: next?.name ?? null, last_contacted: lastContacted });
+    }
+  } catch {
+    /* best-effort — keep the deals' own values */
+  }
+  return out;
+}
+
 export interface DealMeeting { id: string; title: string | null; start: string | null; outcome: string | null }
 
 /** Meeting engagements on a deal (newest first). Best-effort: [] on any failure

@@ -1,16 +1,28 @@
 // Editable deal line items (server component — pure server-action forms).
-// One tidy row per item: aligned columns, single line, horizontal scroll on
-// narrow screens. Editing recomputes the revenue dashboard on save. Convention:
-// name a recurring item "Year N …" and set a Term to roll it into ARR; a blank
-// Term makes it a one-off fee.
+// A single CSS grid drives the header, every item row and the add row off the
+// same column template, so everything stays aligned. Price/Amount show as GBP;
+// Save/Delete are icon buttons (the house RowIconAction). Editing recomputes the
+// revenue dashboard + deal amount on save. Convention: name a recurring item
+// "Year N …" and set a Term to roll it into ARR; a blank Term makes it a one-off.
 
 import type { DealLineItem } from "@/lib/hubspot/repo";
-import { PendingButton } from "@/components/PendingButton";
-import { ConfirmSubmit } from "@/components/ConfirmSubmit";
+import { RowIconAction } from "@/components/RowIconAction";
 import { addDealLineItem, updateDealLineItem, deleteDealLineItem } from "./lineItemActions";
 
-const inp = "rounded border border-neutral-300 px-2 py-1 text-sm focus:border-blue-400 focus:outline-none";
-const COL = { name: "flex-1 min-w-[150px]", qty: "w-12 shrink-0", money: "w-24 shrink-0", term: "w-16 shrink-0" };
+// Shared column template: Item · Qty · Price · Amount · Term · actions.
+const GRID = "grid grid-cols-[minmax(140px,1fr)_3.25rem_6.75rem_6.75rem_3.75rem_auto] items-center gap-2";
+const inp = "w-full rounded border border-neutral-300 px-2 py-1 text-sm focus:border-blue-400 focus:outline-none";
+
+// A money input with a leading £ adornment. The value stays a raw number; the
+// action parser strips any £/commas, so this is purely presentational.
+function Money({ name, defaultValue, placeholder, label }: { name: string; defaultValue?: string; placeholder?: string; label: string }) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-neutral-400">£</span>
+      <input name={name} defaultValue={defaultValue} placeholder={placeholder} inputMode="decimal" aria-label={label} className={`${inp} pl-4 text-right tabular-nums`} />
+    </div>
+  );
+}
 
 export function LineItemsEditor({ dealId, items }: { dealId: string; items: DealLineItem[] }) {
   return (
@@ -24,15 +36,15 @@ export function LineItemsEditor({ dealId, items }: { dealId: string; items: Deal
       </p>
 
       <div className="overflow-x-auto">
-        <div className="min-w-[640px]">
-          {/* column header */}
-          <div className="mb-1 flex items-center gap-2 px-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400">
-            <span className={COL.name}>Item</span>
-            <span className={`${COL.qty} text-center`}>Qty</span>
-            <span className={COL.money}>Price/mo</span>
-            <span className={COL.money}>Amount/mo</span>
-            <span className={COL.term}>Term</span>
-            <span className="w-[132px] shrink-0" />
+        <div className="min-w-[600px]">
+          {/* column header — same grid, left-aligned to the box */}
+          <div className={`${GRID} px-0 pb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400`}>
+            <span>Item</span>
+            <span className="text-center">Qty</span>
+            <span className="text-right">Price/mo</span>
+            <span className="text-right">Amount/mo</span>
+            <span className="text-center">Term</span>
+            <span />
           </div>
 
           <div className="divide-y divide-neutral-100">
@@ -41,35 +53,35 @@ export function LineItemsEditor({ dealId, items }: { dealId: string; items: Deal
             )}
 
             {items.map((li) => (
-              <div key={li.id} className="flex items-center gap-2 py-1.5">
-                <form action={updateDealLineItem} className="flex flex-1 items-center gap-2">
-                  <input type="hidden" name="id" value={li.id} />
-                  <input type="hidden" name="deal_id" value={dealId} />
-                  <input name="name" defaultValue={li.name ?? ""} placeholder="Item" className={`${inp} ${COL.name}`} aria-label="Item name" />
-                  <input name="quantity" defaultValue={li.quantity ?? ""} inputMode="decimal" className={`${inp} ${COL.qty} text-center`} aria-label="Quantity" />
-                  <input name="price" defaultValue={li.price ?? ""} inputMode="decimal" className={`${inp} ${COL.money}`} aria-label="Price per month" />
-                  <input name="amount" defaultValue={li.amount ?? ""} inputMode="decimal" className={`${inp} ${COL.money}`} aria-label="Amount per month" />
-                  <input name="term" defaultValue={li.term ?? ""} placeholder="—" className={`${inp} ${COL.term}`} aria-label="Term" />
-                  <PendingButton className="w-16 shrink-0 rounded border border-neutral-300 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50">Save</PendingButton>
-                </form>
-                <form action={deleteDealLineItem}>
-                  <input type="hidden" name="id" value={li.id} />
-                  <input type="hidden" name="deal_id" value={dealId} />
-                  <ConfirmSubmit message="Delete this line item?" className="w-12 shrink-0 rounded border border-red-200 bg-white px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Del</ConfirmSubmit>
-                </form>
-              </div>
+              // One form per row: Save submits it (form action); Delete submits the
+              // same row via its own formAction. Both carry the hidden id + deal_id.
+              <form key={li.id} action={updateDealLineItem} className={`${GRID} py-1.5`}>
+                <input type="hidden" name="id" value={li.id} />
+                <input type="hidden" name="deal_id" value={dealId} />
+                <input name="name" defaultValue={li.name ?? ""} placeholder="Item" className={inp} aria-label="Item name" />
+                <input name="quantity" defaultValue={li.quantity ?? ""} inputMode="decimal" className={`${inp} text-center`} aria-label="Quantity" />
+                <Money name="price" defaultValue={li.price?.toString() ?? ""} label="Price per month" />
+                <Money name="amount" defaultValue={li.amount?.toString() ?? ""} label="Amount per month" />
+                <input name="term" defaultValue={li.term ?? ""} placeholder="—" className={`${inp} text-center`} aria-label="Term" />
+                <div className="flex items-center justify-end gap-1">
+                  <RowIconAction kind="save" title="Save line item" />
+                  <RowIconAction kind="delete" formAction={deleteDealLineItem} confirmMessage="Delete this line item?" title="Delete line item" />
+                </div>
+              </form>
             ))}
           </div>
 
-          {/* add row */}
-          <form action={addDealLineItem} className="mt-2 flex items-center gap-2 rounded-md border border-dashed border-neutral-300 bg-neutral-50/50 p-1.5">
+          {/* add row — same grid so it lines up with the table above */}
+          <form action={addDealLineItem} className={`${GRID} mt-2 rounded-md border border-dashed border-neutral-300 bg-neutral-50/60 px-2 py-1.5`}>
             <input type="hidden" name="deal_id" value={dealId} />
-            <input name="name" placeholder="New item (e.g. Year 1 — Platform)" className={`${inp} ${COL.name}`} aria-label="New item name" />
-            <input name="quantity" inputMode="decimal" placeholder="1" className={`${inp} ${COL.qty} text-center`} aria-label="Quantity" />
-            <input name="price" inputMode="decimal" placeholder="0" className={`${inp} ${COL.money}`} aria-label="Price per month" />
-            <input name="amount" inputMode="decimal" placeholder="0" className={`${inp} ${COL.money}`} aria-label="Amount per month" />
-            <input name="term" placeholder="—" className={`${inp} ${COL.term}`} aria-label="Term" />
-            <PendingButton className="w-[88px] shrink-0 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100">+ Add</PendingButton>
+            <input name="name" placeholder="New item (e.g. Year 1 — Platform)" className={inp} aria-label="New item name" />
+            <input name="quantity" inputMode="decimal" placeholder="1" className={`${inp} text-center`} aria-label="Quantity" />
+            <Money name="price" placeholder="0" label="Price per month" />
+            <Money name="amount" placeholder="0" label="Amount per month" />
+            <input name="term" placeholder="—" className={`${inp} text-center`} aria-label="Term" />
+            <div className="flex items-center justify-end">
+              <RowIconAction kind="add" title="Add line item" />
+            </div>
           </form>
         </div>
       </div>

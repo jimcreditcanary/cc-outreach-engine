@@ -75,10 +75,14 @@ export default async function WorkDealPage({ params }: { params: Promise<{ id: s
   // the move to HubSpot Starter, which has no line-item object). Fall back to the
   // HubSpot read only while the local store is still empty (pre-seed/pre-cutover).
   const lineItems = localLineItems.length ? localLineItems : hsLineItems;
-  // Revenue model: prefer HubSpot's ARR rollup fields; if a deal has none (all
-  // zero, or the rollups don't exist on Starter — the value lives in line items),
-  // derive it from the line items, the durable, tier-independent source of truth.
-  const revView = revenue?.hasAny ? revenue : (lineItems.length ? revenueFromLineItems(lineItems, deal.currency) : null);
+  // Revenue model: the editable line items are the source of truth, so when a
+  // deal has any, they drive the dashboard AND the header Amount — editing the
+  // table recomputes both. Fall back to HubSpot's ARR rollups only when there
+  // are no line items (e.g. a deal modelled the old way, pre-seed).
+  const revView = lineItems.length ? revenueFromLineItems(lineItems, deal.currency) : (revenue?.hasAny ? revenue : null);
+  // Header Amount tracks the line-items total contract value when they drive the
+  // model; otherwise it's HubSpot's own deal amount.
+  const headerAmount = lineItems.length && revView ? revView.tcv : deal.amount;
   const [contacts, company] = await Promise.all([
     Promise.all(contactIds.slice(0, 25).map((cid) => hubspotRepo.getContact(cid).catch(() => null))).then((xs) => xs.filter((x): x is NonNullable<typeof x> => x != null)),
     companyId ? hubspotRepo.getCompany(companyId).catch(() => null) : Promise.resolve(null),
@@ -138,7 +142,7 @@ export default async function WorkDealPage({ params }: { params: Promise<{ id: s
 
         {/* Revenue + facts straight off the HubSpot record */}
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <Fact label="Amount" value={money(deal.amount, deal.currency)} />
+          <Fact label="Amount" value={money(headerAmount, deal.currency)} />
           <Fact label="Close date" value={deal.close_date ? fmtDate(deal.close_date) : "—"} />
           <Fact label="Pipeline" value={deal.pipeline ?? "—"} />
           <Fact label="Last contacted" value={deal.last_contacted ? fmtDate(deal.last_contacted) : "never"} />

@@ -5,8 +5,10 @@
 
 import Link from "next/link";
 import { getCrm } from "@/lib/crm";
-import { dealPipelines } from "@/lib/hubspot/repo";
+import { dealPipelines, enrichDealActivity } from "@/lib/hubspot/repo";
 import { listOwners, ownerOptions } from "@/lib/hubspot/owners";
+import { serviceClient } from "@/lib/db/client";
+import { lineItemCountsByDeal } from "@/lib/deals/lineItems";
 import { DealOwnerFilter } from "./DealOwnerFilter";
 import { refreshDealsAction } from "./boardActions";
 import { PendingButton } from "@/components/PendingButton";
@@ -70,6 +72,16 @@ export async function HubspotDealsBoard({ pipelineId, q, ownerId }: { pipelineId
   ]);
   const ownerPickList = ownerOptions(owners).map((o) => ({ id: o.id, name: o.name }));
 
+  // Card signals that look wider than the deal itself:
+  //  • Next Meeting / Last Contacted — across the deal, its company AND all its
+  //    associated contacts (a meeting booked with a contact still counts).
+  //  • Priced — whether the deal has veepveep-native line items (HubSpot Starter
+  //    has no line-item object, so the HubSpot rollup is always 0).
+  const [activity, lineCounts] = await Promise.all([
+    enrichDealActivity(page.records),
+    lineItemCountsByDeal(serviceClient(), page.records.map((d) => d.id)),
+  ]);
+
   // Group the page's deals by stage label (labels are unique within a pipeline).
   const byStage = new Map<string, typeof page.records>();
   for (const d of page.records) {
@@ -125,12 +137,17 @@ export async function HubspotDealsBoard({ pipelineId, q, ownerId }: { pipelineId
               <div className="flex flex-col gap-2 px-2 pb-2">
                 {cards.length === 0 && <p className="px-1 py-2 text-xs text-neutral-300">—</p>}
                 {cards.map((d) => {
-                  const days = daysSince(d.last_contacted);
-                  const hasItems = (d.line_item_count ?? 0) > 0;
+                  const act = activity.get(d.id);
+                  const nextMeetingAt = act?.next_meeting_at ?? d.next_meeting_at;
+                  const nextMeetingName = act?.next_meeting_name ?? d.next_meeting_name;
+                  const lastContacted = act?.last_contacted ?? d.last_contacted;
+                  const lineCount = lineCounts.get(d.id) ?? 0;
+                  const days = daysSince(lastContacted);
+                  const hasItems = lineCount > 0;
                   const contactTone: Tone = days == null ? "bad" : days <= DUE_DAYS ? "good" : days <= 30 ? "warn" : "bad";
                   // Status (replaces the old 🔥): forward momentum = a booked
                   // meeting or contact within the touch window; else due, else cold.
-                  const onTrack = !!d.next_meeting_at || (days != null && days < DUE_DAYS);
+                  const onTrack = !!nextMeetingAt || (days != null && days < DUE_DAYS);
                   const status = onTrack
                     ? { label: "On track", chip: "bg-emerald-50 text-emerald-700", edge: "border-l-emerald-500" }
                     : days != null && days <= 30
@@ -148,9 +165,9 @@ export async function HubspotDealsBoard({ pipelineId, q, ownerId }: { pipelineId
                       </div>
 
                       <div className="mt-2 space-y-1 text-xs">
-                        <Signal label="Next Meeting" tone={d.next_meeting_at ? "good" : "idle"} value={d.next_meeting_at ? fmtDate(d.next_meeting_at) : "None booked"} title={d.next_meeting_name ?? undefined} />
-                        <Signal label="Last Contacted" tone={contactTone} value={d.last_contacted ? `${days}d ago` : "Never"} />
-                        <Signal label="Priced" tone={hasItems ? "good" : "warn"} value={hasItems ? "Yes" : "No"} title={hasItems ? `${d.line_item_count} line item${d.line_item_count === 1 ? "" : "s"}` : undefined} />
+                        <Signal label="Next Meeting" tone={nextMeetingAt ? "good" : "idle"} value={nextMeetingAt ? fmtDate(nextMeetingAt) : "None booked"} title={nextMeetingName ?? undefined} />
+                        <Signal label="Last Contacted" tone={contactTone} value={lastContacted ? `${days}d ago` : "Never"} />
+                        <Signal label="Priced" tone={hasItems ? "good" : "warn"} value={hasItems ? "Yes" : "No"} title={hasItems ? `${lineCount} line item${lineCount === 1 ? "" : "s"}` : undefined} />
                         <Signal label="Next Step" tone={d.next_step ? "good" : "idle"} value={d.next_step ? "Set" : "None"} title={d.next_step ?? undefined} />
                         <Signal label="Close Date" tone={d.close_date ? "good" : "idle"} value={d.close_date ? fmtDate(d.close_date) : "Not set"} />
                       </div>

@@ -17,9 +17,9 @@
 
 import { useFormStatus } from "react-dom";
 import type { MouseEvent } from "react";
-import { Trash2, X, Check, RotateCcw, Edit3 } from "lucide-react";
+import { Trash2, X, Check, RotateCcw, Edit3, Save, Plus } from "lucide-react";
 
-type Kind = "delete" | "remove" | "dismiss" | "restore" | "edit";
+type Kind = "delete" | "remove" | "dismiss" | "restore" | "edit" | "save" | "add";
 
 const VARIANTS: Record<Kind, {
   Icon: typeof Trash2;
@@ -32,6 +32,8 @@ const VARIANTS: Record<Kind, {
   dismiss: { Icon: Check,     hover: "hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700", defaultTitle: "Dismiss", defaultConfirm: false },
   restore: { Icon: RotateCcw, hover: "hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600",          defaultTitle: "Restore", defaultConfirm: false },
   edit:    { Icon: Edit3,     hover: "hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600",          defaultTitle: "Edit",    defaultConfirm: false },
+  save:    { Icon: Save,      hover: "hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600",          defaultTitle: "Save",    defaultConfirm: false },
+  add:     { Icon: Plus,      hover: "hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700", defaultTitle: "Add",     defaultConfirm: false },
 };
 
 export function RowIconAction({

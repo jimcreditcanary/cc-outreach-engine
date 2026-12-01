@@ -13,6 +13,29 @@ interface LocalLineItemRow {
   quantity: number | null; price: number | null; amount: number | null; term: string | null;
 }
 
+/** How many local line items each of the given deals has (deal → count). Powers
+ *  the Deals board's "Priced" signal: on HubSpot Starter there are no HubSpot
+ *  line items, so pricing lives entirely in deal_line_items. Defensive: returns
+ *  an empty map on any error. One query, tallied in memory (deal pages are ≤100).*/
+export async function lineItemCountsByDeal(db: DB, dealIds: string[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const ids = dealIds.filter(Boolean);
+  if (!ids.length) return counts;
+  try {
+    const { data, error } = await db
+      .from("deal_line_items")
+      .select("hubspot_deal_id")
+      .in("hubspot_deal_id", ids);
+    if (error) return counts;
+    for (const r of ((data as { hubspot_deal_id: string }[] | null) ?? [])) {
+      counts.set(r.hubspot_deal_id, (counts.get(r.hubspot_deal_id) ?? 0) + 1);
+    }
+  } catch {
+    /* table missing / read error → empty map */
+  }
+  return counts;
+}
+
 /** Local line items for a deal, in sort order. Defensive: returns [] if the
  *  table isn't there yet (pre-migration) or on any read error, so the deal page
  *  degrades to the HubSpot source instead of throwing. */

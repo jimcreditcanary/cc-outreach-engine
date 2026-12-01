@@ -42,6 +42,10 @@
       "schedule": "0 3 * * *"
     },
     {
+      "path": "/api/cron/content-refresh",
+      "schedule": "0 4 * * *"
+    },
+    {
       "path": "/api/cron/mirror-watchdog",
       "schedule": "0 6 * * *"
     },
