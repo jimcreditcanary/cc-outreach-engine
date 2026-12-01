@@ -14,6 +14,7 @@ const PUBLIC_PREFIXES = [
   "/api/internal", // internal service hooks — guarded by CRON_SECRET bearer
   "/api/billing", // billing APIs — guarded by per-item usage key / CRON_SECRET bearer
   "/api/onboarding", // onboarding export API — guarded by its own ONBOARDING_API_KEY
+  "/api/content", // public AI content feed (llms-full.txt) — public site content only
   "/api/auth", // reserved for future OAuth callback if needed
   "/unsubscribe", // clicked from outreach emails — recipient isn't logged in
   "/book", // public booking pages — external visitors book meetings here

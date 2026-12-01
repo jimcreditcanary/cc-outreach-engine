@@ -32,6 +32,7 @@
     "hs-mailer": "tsx scripts/hs-mailer.ts",
     "backfill-suppressions": "tsx scripts/backfill-suppressions.ts",
     "site-markdown": "tsx scripts/site-markdown.ts",
+    "llms-full": "tsx scripts/llms-full.ts",
     "content-guidance": "tsx scripts/content-guidance.ts",
     "ga4-intent": "tsx scripts/ga4-intent.ts",
     "draft-sample": "tsx scripts/draft-sample.ts",
