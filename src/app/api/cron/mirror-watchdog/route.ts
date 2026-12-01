@@ -56,5 +56,8 @@ export async function GET(req: Request) {
     return Response.json({ ok: false, stale }, { status: 500 });
   }
 
+  // (The OLD → NEW clone was retired at the account cutover — veepveep now reads
+  // the new account directly, and hubspot-mirror backs it up. No clone to watch.)
+
   return Response.json({ ok: true, checked: OBJECTS, maxAgeHours: MAX_AGE_H });
 }

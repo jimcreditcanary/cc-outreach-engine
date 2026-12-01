@@ -22,6 +22,9 @@ import { draftFromAnswersAction } from "../actions";
 import { changeDealStageAction, changeDealOwnerAction } from "../dealActions";
 import { RevenueDashboard } from "./RevenueDashboard";
 import { DealTabs } from "./DealTabs";
+import { LineItemsEditor } from "./LineItemsEditor";
+import { serviceClient } from "@/lib/db/client";
+import { getLocalDealLineItems } from "@/lib/deals/lineItems";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -56,9 +59,11 @@ export default async function WorkDealPage({ params }: { params: Promise<{ id: s
   const deal = await getDeal(id);
   if (!deal) notFound();
 
-  const [contactIds, companyId, lineItems, revenue, notes, pipelines, owners, meetings] = await Promise.all([
+  const db = serviceClient();
+  const [contactIds, companyId, localLineItems, hsLineItems, revenue, notes, pipelines, owners, meetings] = await Promise.all([
     dealContactIds(id),
     dealCompanyId(id),
+    getLocalDealLineItems(db, id),
     getDealLineItems(id),
     getDealRevenue(id),
     dealRecentNotes(id),
@@ -66,9 +71,13 @@ export default async function WorkDealPage({ params }: { params: Promise<{ id: s
     listOwners(),
     dealMeetings(id),
   ]);
+  // Line items: veepveep-native store is the source of truth (editable; survives
+  // the move to HubSpot Starter, which has no line-item object). Fall back to the
+  // HubSpot read only while the local store is still empty (pre-seed/pre-cutover).
+  const lineItems = localLineItems.length ? localLineItems : hsLineItems;
   // Revenue model: prefer HubSpot's ARR rollup fields; if a deal has none (all
-  // zero — the value lives in line items instead), derive it from the line items,
-  // which are the durable, tier-independent source of truth.
+  // zero, or the rollups don't exist on Starter — the value lives in line items),
+  // derive it from the line items, the durable, tier-independent source of truth.
   const revView = revenue?.hasAny ? revenue : (lineItems.length ? revenueFromLineItems(lineItems, deal.currency) : null);
   const [contacts, company] = await Promise.all([
     Promise.all(contactIds.slice(0, 25).map((cid) => hubspotRepo.getContact(cid).catch(() => null))).then((xs) => xs.filter((x): x is NonNullable<typeof x> => x != null)),
@@ -261,41 +270,9 @@ export default async function WorkDealPage({ params }: { params: Promise<{ id: s
             id: "commercials",
             label: "Commercials",
             content: (() => {
-              // The line-items container is always rendered (so the chart has a
-              // partner column and never sits in a half-empty row). When nothing
-              // syncs from HubSpot, it prompts to add them there.
-              const lineItemsCard = (
-                <section className="rounded-lg border border-neutral-200 bg-white p-4">
-                  <h3 className="mb-2 text-sm font-semibold text-neutral-700">Line items</h3>
-                  {lineItems.length > 0 ? (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead className="text-left text-xs uppercase text-neutral-400">
-                          <tr><th className="px-3 py-1.5">Item</th><th className="px-3 py-1.5">Qty</th><th className="px-3 py-1.5">Price</th><th className="px-3 py-1.5">Term</th><th className="px-3 py-1.5 text-right">Amount</th></tr>
-                        </thead>
-                        <tbody>
-                          {lineItems.map((li) => (
-                            <tr key={li.id} className="border-t border-neutral-100">
-                              <td className="px-3 py-1.5">{li.name || li.sku || "—"}</td>
-                              <td className="px-3 py-1.5 text-neutral-600">{li.quantity ?? "—"}</td>
-                              <td className="px-3 py-1.5 text-neutral-600">{li.price != null ? money(li.price, deal.currency) : "—"}</td>
-                              <td className="px-3 py-1.5 text-neutral-600">{li.term ?? "—"}</td>
-                              <td className="px-3 py-1.5 text-right text-neutral-700">{li.amount != null ? money(li.amount, deal.currency) : "—"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-start gap-3 py-8 text-sm text-neutral-500">
-                      <p>No line items are syncing from HubSpot for this deal.</p>
-                      <a href={deal.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-neutral-50">
-                        Add line items in HubSpot ↗
-                      </a>
-                    </div>
-                  )}
-                </section>
-              );
+              // Editable, veepveep-native line items (source of truth once on
+              // HubSpot Starter). Editing them recomputes the revenue dashboard.
+              const lineItemsCard = <LineItemsEditor dealId={id} items={lineItems} />;
 
               if (revView?.hasAny) return <RevenueDashboard rev={revView} sideContent={lineItemsCard} />;
               return lineItemsCard;

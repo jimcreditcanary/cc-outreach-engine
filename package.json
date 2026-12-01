@@ -39,6 +39,8 @@
     "find-lead-supabase": "tsx scripts/find-lead-supabase.ts",
     "backfill-leads": "tsx scripts/backfill-leads-to-hubspot.ts",
     "hubspot-mirror": "tsx scripts/hubspot-mirror.ts",
+    "hubspot-clone": "tsx scripts/hs-clone-records.ts",
+    "seed-deal-line-items": "tsx scripts/seed-deal-line-items.ts",
     "enrich-context": "tsx scripts/enrich-context.ts",
     "workflow": "tsx scripts/workflow.ts",
     "nurture": "tsx scripts/nurture.ts",
