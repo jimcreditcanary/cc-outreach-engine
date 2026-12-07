@@ -1,4 +1,4 @@
-// Daily content-map refresh. Re-crawls the creditcanary.co.uk sitemap into
+// Daily content-map refresh. Re-crawls every creditcanary.co.uk sitemap into
 // content_assets so the in-app /content page (and the AI drafter's citable-page
 // set) stays current as the site changes. Guarded by CRON_SECRET (Vercel Cron
 // Bearer, or ?token=). The per-page who/when guidance (audience_fit/send_timing)
@@ -6,7 +6,7 @@
 // pages; the crawl here keeps titles/descriptions/structure fresh daily.
 
 import { serviceClient } from "@/lib/db/client";
-import { crawlToContentAssets, DEFAULT_SITEMAP } from "@/lib/crawl/run";
+import { crawlToContentAssets } from "@/lib/crawl/run";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // crawling the full sitemap takes a while
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
   try {
     // Leave headroom under maxDuration so we always return cleanly; if the crawl
     // doesn't finish, the next day's run picks up where it left off (upsert).
-    const res = await crawlToContentAssets(serviceClient(), DEFAULT_SITEMAP, { deadlineMs: 270_000 });
+    const res = await crawlToContentAssets(serviceClient(), null, { deadlineMs: 270_000 });
     return Response.json({ ok: true, crawled: res.ok, failed: res.failed, total: res.total, stopped: res.stopped });
   } catch (e) {
     return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }, { status: 500 });
