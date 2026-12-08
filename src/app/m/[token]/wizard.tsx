@@ -635,14 +635,17 @@ function PaymentsPage({ token, c, answers, companyName, charity, v2 }: {
 
 const fileInput = "mt-1 block w-full text-sm text-neutral-700 file:mr-3 file:rounded file:border-0 file:bg-[#003566] file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-[#002a52]";
 
-/** A yes/no question with an optional conditional "explain" field below. */
-function YnRow({ name, label, answers, dflt, explainLabel, options = YN }: {
-  name: string; label: string; answers: AnswerMap; dflt?: string; explainLabel?: string; options?: { value: string; label: string }[];
+/** A yes/no question with an optional conditional "explain" field below. The
+ *  explain field is named `${name}_explain` by default; pass `explainName` to
+ *  override it where validation/persistence expect a different key (e.g.
+ *  infosec_align_other → infosec_align_explain). */
+function YnRow({ name, label, answers, dflt, explainLabel, explainName, options = YN }: {
+  name: string; label: string; answers: AnswerMap; dflt?: string; explainLabel?: string; explainName?: string; options?: { value: string; label: string }[];
 }) {
   return (
     <div className="border-t border-neutral-100 pt-3 first:border-0 first:pt-0">
       <RadioA name={name} label={label} answers={answers} options={options} dflt={dflt} required />
-      {explainLabel && <div className="mt-1"><TextA name={`${name}_explain`} label={explainLabel} answers={answers} noUnknown /></div>}
+      {explainLabel && <div className="mt-1"><TextA name={explainName ?? `${name}_explain`} label={explainLabel} answers={answers} noUnknown /></div>}
     </div>
   );
 }
@@ -677,7 +680,7 @@ function InfosecPage({ token, answers, uploadCount, v2 }: { token: string; answe
         {cert("pci", "PCI DSS?")}
         {cert("soc2", "SOC2?")}
         <YnRow name="infosec_iso27001_intending" label="Intending to become ISO 27001 accredited (audit scheduled in next 3 months)?" answers={answers} />
-        <YnRow name="infosec_align_other" label="Do you align to other required security arrangements?" answers={answers} explainLabel="If no, please explain why" />
+        <YnRow name="infosec_align_other" label="Do you align to other required security arrangements?" answers={answers} explainLabel="If no, please explain why" explainName="infosec_align_explain" />
         <TextA name="infosec_align_detail" label="If yes - please provide detail" answers={answers} full />
       </fieldset>
 
