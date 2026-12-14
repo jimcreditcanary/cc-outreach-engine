@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 // Send batch — shared by the CLI (`npm run send`) and the cron route
 // (`/api/cron/send`). Honours warm-up ramp, daily cap, sending window,
 // suppressions, and the bounce/complaint auto-pause.
@@ -122,6 +123,8 @@ export async function runSendBatch(db: DB, opts: { batch?: number; force?: boole
     } catch (e) {
       await db.from("sends").update({ status: "failed" }).eq("id", d.id);
       console.error(`send failed for ${c.email}: ${(e as Error).message}`);
+      // Reported without the recipient: the scrubber strips emails, and send_id is enough to find it.
+      Sentry.captureException(e, { tags: { area: "send", step: "postmark" }, extra: { send_id: d.id } });
       failed++;
     }
   }

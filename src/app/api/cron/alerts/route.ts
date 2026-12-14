@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 // Weekly alerts cron — Sundays 22:00 UTC. Two passes:
 //
 //   1. PRESS DETECTION. Scan the last 14 days of press events (refreshed
@@ -47,6 +48,7 @@ export async function GET(req: Request) {
     pressInserted = res.inserted;
   } catch (e) {
     errors.push(`press: ${(e as Error).message}`);
+    Sentry.captureException(e, { tags: { area: "alerts", step: "press" } });
   }
 
   // ── 2) Rolling enrichment of stale companies ─────────────────────
@@ -79,7 +81,11 @@ export async function GET(req: Request) {
     } catch (e) {
       const msg = (e as Error).message;
       if (/no website/i.test(msg)) skippedNoWebsite++;
-      else enrichErrors.push(`${o.name ?? o.id}: ${msg.slice(0, 100)}`);
+      else {
+        enrichErrors.push(`${o.name ?? o.id}: ${msg.slice(0, 100)}`);
+        // One Sentry issue per run-class of enrich failure, not one per company.
+        Sentry.captureException(e, { tags: { area: "alerts", step: "enrich" }, fingerprint: ["alerts", "enrich", (e as Error).name ?? "Error"] });
+      }
     }
   }
   // Cheap post-hoc count of post alerts surfaced during the enrich loop.

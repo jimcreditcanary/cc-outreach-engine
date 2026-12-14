@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { config } from "dotenv";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 // Force .env.local values to win over the shell. Without this, an empty
 // ANTHROPIC_API_KEY exported in the shell beats the real one in .env.local
@@ -35,4 +36,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Sentry: source maps are uploaded only on Vercel production builds that have
+// SENTRY_AUTH_TOKEN (org and project come from SENTRY_ORG / SENTRY_PROJECT).
+// Everywhere else the wrapper is inert, so local and preview builds are unchanged.
+const canUpload = process.env.VERCEL_ENV === "production" && Boolean(process.env.SENTRY_AUTH_TOKEN);
+
+export default withSentryConfig(nextConfig, {
+  silent: !canUpload,
+  telemetry: false,
+  sourcemaps: { disable: !canUpload },
+});
