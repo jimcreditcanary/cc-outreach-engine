@@ -10,6 +10,7 @@ import {
   requiresFcaFrn,
   requiresUboKyc,
   documentsFor,
+  PRODUCT_GROUP_KEYS,
 } from "./productGroups";
 
 describe("product group selection rules", () => {
@@ -56,16 +57,16 @@ describe("product group selection rules", () => {
   });
 
   it("maps selections to the right documents", () => {
-    expect(documentsFor(["direct_debits"]).sort()).toEqual(
-      ["dd_questionnaire", "merchant_onboarding_form"].sort(),
-    );
+    // The Merchant Onboarding Form is retired (the review page is the record;
+    // see docgen.ts), so Direct Debits contributes only the DD questionnaire.
+    expect(documentsFor(["direct_debits"])).toEqual(["dd_questionnaire"]);
     expect(documentsFor(["tu_credit"]).sort()).toEqual(
       ["tu_credit_eua", "tu_due_diligence_xlsx"].sort(),
     );
-    // Settlement + its auto-selected FPS both map to the single merchant form.
-    expect(documentsFor(normalizeSelection(["settlement_accounts"]))).toEqual([
-      "merchant_onboarding_form",
-    ]);
+    // Settlement + its auto-selected FPS have no contract document any more.
+    expect(documentsFor(normalizeSelection(["settlement_accounts"]))).toEqual([]);
     expect(documentsFor(["open_banking_data"])).toEqual([]);
+    // Nothing in the catalogue still produces the retired merchant form.
+    expect(documentsFor(PRODUCT_GROUP_KEYS)).not.toContain("merchant_onboarding_form");
   });
 });
