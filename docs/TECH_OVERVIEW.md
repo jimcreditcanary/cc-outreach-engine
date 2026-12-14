@@ -51,6 +51,22 @@ _Credit Canary's warm-CRM outreach engine. Last updated 2026-10-28._
 - **Supabase** is the managed Postgres (separate service); migrations are applied
   manually via the Supabase SQL editor. Secrets/config are Vercel env vars.
 
+## Monitoring
+
+- **Sentry, server-side only** (`src/instrumentation.ts`, `src/sentry.server.config.ts`,
+  `src/sentry.edge.config.ts`). Uncaught errors in route handlers, server actions, middleware
+  and page rendering are reported automatically. Caught failures that matter are reported
+  explicitly: outbound send failures (`src/lib/send/runBatch.ts`), the weekly alerts cron's
+  press and enrichment steps, and HubSpot failover events (`src/lib/crm/failover.ts`).
+- **No browser SDK.** The public prospect pages carry personal data; nothing is collected
+  client-side. `src/lib/sentry-scrub.ts` strips emails and phone numbers and drops request
+  bodies, headers, cookies and the user object from every event.
+- **Env:** `SENTRY_DSN` (unset = off). Source maps upload on Vercel production builds when
+  `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are set.
+- The DevOps agent hub (`jimcreditcanary/devops-agent`) watches the Sentry project, opens
+  fix PRs under the `devops-agent/` prefix, and keeps a journal in the issue labelled
+  `devops-agent:journal`.
+
 ## Resilience (HubSpot outage handling)
 
 | Layer | What it does |

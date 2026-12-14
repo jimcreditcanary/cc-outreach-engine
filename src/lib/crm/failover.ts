@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 // Read failover: wrap the live HubSpot repo so that when HubSpot is unreachable
 // the app transparently serves reads from the Supabase mirror instead of
 // erroring. Only genuine outages fail over (network error, broken token,
@@ -24,10 +25,12 @@ async function readThrough<T>(label: string, primary: () => Promise<T>, fallback
   } catch (err) {
     if (!isOutage(err)) throw err;
     console.warn(`[crm failover] HubSpot read "${label}" failed (${(err as Error)?.message}) — serving from Supabase mirror.`);
+    Sentry.captureMessage(`HubSpot read "${label}" failed; served from the Supabase mirror`, { level: "warning", tags: { area: "crm", step: "failover", label }, fingerprint: ["crm-failover", label] });
     try {
       return await fallback();
     } catch (fallbackErr) {
       console.error(`[crm failover] mirror fallback for "${label}" also failed:`, (fallbackErr as Error)?.message);
+      Sentry.captureException(fallbackErr, { tags: { area: "crm", step: "mirror-fallback", label } });
       throw err; // surface the original HubSpot error, not the mirror's
     }
   }
