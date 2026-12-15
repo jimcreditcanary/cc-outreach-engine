@@ -33,7 +33,7 @@ export default async function LeadDetailPage({
   if (sp.done === "1") {
     return (
       <Card>
-        <h1 className="mb-2 text-xl font-semibold text-slate-900">Thanks — that's everything we need.</h1>
+        <h1 className="mb-2 text-xl font-semibold text-slate-900">Thanks — that&apos;s everything we need.</h1>
         <p className="text-sm leading-6 text-slate-600">A member of our team will be in touch within one business day with your developer documentation and API access details.</p>
       </Card>
     );

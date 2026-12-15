@@ -10,7 +10,7 @@
 
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
-import { useMock } from "./mock";
+import { shouldMock } from "./mock";
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const SCOPE = "https://www.googleapis.com/auth/drive";
@@ -124,5 +124,5 @@ export function driveConfigured(): boolean {
 }
 
 export function getDrive(): DriveClient {
-  return useMock("drive", hasCreds()) ? mockClient() : liveClient();
+  return shouldMock("drive", hasCreds()) ? mockClient() : liveClient();
 }

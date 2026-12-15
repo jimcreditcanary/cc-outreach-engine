@@ -35,7 +35,7 @@ function mockList(): Set<string> {
 /** True when `name` should use its mock implementation. `hasCreds=false`
  *  auto-mocks (no key configured yet); an explicit INTEGRATIONS_MOCK entry
  *  (or "all") forces the mock even when creds exist. */
-export function useMock(name: IntegrationName, hasCreds: boolean): boolean {
+export function shouldMock(name: IntegrationName, hasCreds: boolean): boolean {
   const list = mockList();
   if (list.has("all") || list.has(name)) return true;
   return !hasCreds;

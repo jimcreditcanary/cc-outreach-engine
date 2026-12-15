@@ -80,7 +80,7 @@ export function PipelineView({ deals }: { deals: DashDeal[] }) {
           <ColumnChart categories={fcLabels} series={[{ name: "TCV", color: PALETTE[1]!, values: tcvByCloseMonth }]} unit="gbp" />
         </Panel>
       </div>
-      <p className="text-xs text-neutral-400">{open.length.toLocaleString()} open deals across all pipelines. Stage probabilities come from each HubSpot pipeline's stage metadata.</p>
+      <p className="text-xs text-neutral-400">{open.length.toLocaleString()} open deals across all pipelines. Stage probabilities come from each HubSpot pipeline&apos;s stage metadata.</p>
     </div>
   );
 }
