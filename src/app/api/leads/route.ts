@@ -4,6 +4,7 @@
 //
 // AUTH: a shared key in `LEAD_API_KEY` (env). Accepted as:
 //   Authorization: Bearer <key>   ·   X-API-Key: <key>   ·   body { key }
+// Required outside local development. A query-string token is not accepted.
 // The marketing site is static, so a browser-side fetch can't truly hide
 // the key — it's treated as a low-privilege, write-only token. Defence in
 // depth: an Origin allow-list (LEAD_ALLOWED_ORIGINS, defaults to the
@@ -22,6 +23,7 @@
 import { serviceClient } from "@/lib/db/client";
 import { captureLead, type LeadKind } from "@/lib/leads/capture";
 import { captureLeadHubspot } from "@/lib/leads/captureHubspot";
+import { checkLeadKey } from "@/lib/auth/requireSecret";
 import { clientIp, ipRateLimited } from "@/lib/leads/ipThrottle";
 import { activeBackend } from "@/lib/crm";
 
@@ -58,14 +60,6 @@ export async function OPTIONS(req: Request): Promise<Response> {
   return new Response(null, { status: 204, headers: corsHeaders(req) });
 }
 
-function authorized(req: Request, bodyKey: string | null): boolean {
-  const expected = process.env.LEAD_API_KEY;
-  if (!expected) return true; // unset (local/dev) → open, like the other guards
-  const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  const header = req.headers.get("x-api-key");
-  return bearer === expected || header === expected || bodyKey === expected;
-}
-
 export async function POST(req: Request): Promise<Response> {
   // Parse JSON or form-encoded.
   let body: Record<string, unknown> = {};
@@ -86,13 +80,17 @@ export async function POST(req: Request): Promise<Response> {
     return typeof v === "string" && v.trim() !== "" ? v.trim() : null;
   };
 
-  if (!authorized(req, str("key"))) return json(req, { ok: false, error: "Unauthorized." }, 401);
+  const auth = checkLeadKey(req, str("key"));
+  if (!auth.ok) {
+    return json(req, { ok: false, error: auth.status === 500 ? "not configured" : "Unauthorized." }, auth.status);
+  }
 
   // Honeypot — bots fill hidden fields; fake success so they don't retry.
   if (str("website") || str("_gotcha")) return json(req, { ok: true, contact_id: null });
 
-  // Per-IP throttle (only when a client IP is forwarded, e.g. from the dev-docs
-  // edge function). Fail-open, so other forms that don't forward an IP are unaffected.
+  // Per-IP throttle. Browser calls are limited by the platform IP. A server-side
+  // caller (the dev-docs edge function) may pass client_ip only when it also
+  // sends X-CC-Edge-Secret. The public LEAD_API_KEY is not enough.
   const ip = clientIp(req, str("client_ip"));
   if (ip && (await ipRateLimited(ip, str("source")))) {
     return json(req, { ok: false, error: "Too many requests. Please try again shortly." }, 429);

@@ -5,6 +5,7 @@
 // Same auth model as /api/leads (LEAD_API_KEY + origin allow-list + honeypot).
 
 import { serviceClient } from "@/lib/db/client";
+import { checkLeadKey } from "@/lib/auth/requireSecret";
 import { clientIp, ipRateLimited } from "@/lib/leads/ipThrottle";
 import { createPendingRequest, sendLeadChoiceEmail } from "@/lib/leads/pendingRequest";
 
@@ -30,13 +31,6 @@ function corsHeaders(req: Request): Record<string, string> {
 function json(req: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...corsHeaders(req) } });
 }
-function authorized(req: Request, bodyKey: string | null): boolean {
-  const expected = process.env.LEAD_API_KEY;
-  if (!expected) return true;
-  const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  return bearer === expected || req.headers.get("x-api-key") === expected || bodyKey === expected;
-}
-
 export async function OPTIONS(req: Request): Promise<Response> {
   return new Response(null, { status: 204, headers: corsHeaders(req) });
 }
@@ -55,7 +49,10 @@ export async function POST(req: Request): Promise<Response> {
     return typeof v === "string" && v.trim() !== "" ? v.trim() : null;
   };
 
-  if (!authorized(req, str("key"))) return json(req, { ok: false, error: "Unauthorized." }, 401);
+  const auth = checkLeadKey(req, str("key"));
+  if (!auth.ok) {
+    return json(req, { ok: false, error: auth.status === 500 ? "not configured" : "Unauthorized." }, auth.status);
+  }
   if (str("website") || str("_gotcha")) return json(req, { ok: true });   // honeypot
 
   const ip = clientIp(req, str("client_ip"));

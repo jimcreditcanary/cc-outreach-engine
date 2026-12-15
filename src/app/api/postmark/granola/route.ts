@@ -2,7 +2,7 @@
 //
 // Flow:
 //   1. Postmark POSTs the inbound email here when its To matches the
-//      Granola-forward address you configured (CRON_SECRET guards).
+//      Granola-forward address you configured (Postmark Basic auth guards).
 //   2. Resolve which operator forwarded by matching From / Reply-To
 //      against user_settings.reply_to_email / from_email and
 //      auth.users.email.
@@ -17,7 +17,7 @@
 // activity log shows what happened.
 
 import { serviceClient } from "@/lib/db/client";
-import { authorized } from "@/lib/webhooks/guard";
+import { requirePostmarkSecret } from "@/lib/webhooks/guard";
 import { parseGranolaEmail } from "@/lib/granola/parseEmail";
 import { applyTranscriptToMeeting } from "@/lib/granola/applyTranscript";
 
@@ -52,7 +52,8 @@ function titleSimilarity(a: string, b: string): number {
 }
 
 export async function POST(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  const denied = requirePostmarkSecret(req);
+  if (denied) return denied;
   const body = (await req.json().catch(() => null)) as PostmarkInbound | null;
   if (!body) return new Response("bad request", { status: 400 });
 

@@ -9,18 +9,14 @@
 
 import { serviceClient } from "@/lib/db/client";
 import { syncAllGranola } from "@/lib/granola/sync";
+import { requireSecret } from "@/lib/auth/requireSecret";
 
 export const maxDuration = 120;
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  if (req.headers.get("authorization") === `Bearer ${secret}`) return true;
-  return new URL(req.url).searchParams.get("token") === secret;
-}
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  const denied = requireSecret(req, "CRON_SECRET");
+  if (denied) return denied;
   const res = await syncAllGranola(serviceClient());
   return Response.json({ ok: true, ...res });
 }

@@ -10,6 +10,7 @@ import { z } from "zod";
 import { serviceClient } from "@/lib/db/client";
 import { getBillingAccountById, updateBillingAccount, logContractStatusEvent, type AccountPatch } from "@/lib/billing/repo";
 import { ACCOUNT_STATUSES } from "@/lib/billing/catalogue";
+import { requireSecret } from "@/lib/auth/requireSecret";
 
 export const dynamic = "force-dynamic";
 
@@ -30,9 +31,8 @@ const schema = z.object({
 const SIGNED = new Set(["contract_signed", "signed"]);
 
 export async function POST(req: Request): Promise<Response> {
-  const secret = process.env.CRON_SECRET;
-  const auth = req.headers.get("authorization");
-  if (!secret || auth !== `Bearer ${secret}`) return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  const denied = requireSecret(req, "CRON_SECRET", { format: "json" });
+  if (denied) return denied;
 
   let body: unknown;
   try { body = await req.json(); } catch { return Response.json({ ok: false, error: "invalid JSON" }, { status: 400 }); }
