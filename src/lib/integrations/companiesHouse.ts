@@ -8,7 +8,7 @@
 // INTEGRATIONS_MOCK selects it (see ./mock.ts), so the wizard runs end-to-end
 // before COMPANIES_HOUSE_API_KEY is provisioned.
 
-import { useMock } from "./mock";
+import { shouldMock } from "./mock";
 
 const BASE = "https://api.company-information.service.gov.uk";
 
@@ -641,5 +641,5 @@ function mockClient(): CompaniesHouseClient {
 export function getCompaniesHouse(): CompaniesHouseClient {
   // Jim's live key in Vercel is COMPANIES_HOUSE_API; accept the _KEY alias too.
   const key = process.env.COMPANIES_HOUSE_API ?? process.env.COMPANIES_HOUSE_API_KEY;
-  return useMock("companiesHouse", Boolean(key)) ? mockClient() : liveClient(key!);
+  return shouldMock("companiesHouse", Boolean(key)) ? mockClient() : liveClient(key!);
 }

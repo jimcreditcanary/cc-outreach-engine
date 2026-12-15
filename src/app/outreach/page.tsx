@@ -210,7 +210,7 @@ function DraftCard({ r, editable }: { r: Row; editable?: boolean }) {
           )}
           {(r.status === "queued" || r.status === "approved") && (
             <form action={markSentManualAction}><input type="hidden" name="id" value={r.id} />
-              <PendingButton className="rounded border border-blue-300 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50" pendingLabel="…" title="You'll send this from your own inbox — marks it done; the system won't send it">I'll send it myself</PendingButton>
+              <PendingButton className="rounded border border-blue-300 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50" pendingLabel="…" title="You'll send this from your own inbox — marks it done; the system won't send it">I&apos;ll send it myself</PendingButton>
             </form>
           )}
           <details className="relative">

@@ -98,7 +98,7 @@ export function ActivityView({ deals }: { deals: DashDeal[] }) {
 
       <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-4 text-sm text-neutral-600">
         <span className="font-medium text-neutral-700">Stage-movement analytics stay in HubSpot.</span>{" "}
-        Time-in-stage, deal push-rate and progression need stage-change history we don't hold locally.{" "}
+        Time-in-stage, deal push-rate and progression need stage-change history we don&apos;t hold locally.{" "}
         <a href={HUBSPOT_REPORTS} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">Open the Deal Activity dashboard in HubSpot ↗</a>
       </div>
     </div>

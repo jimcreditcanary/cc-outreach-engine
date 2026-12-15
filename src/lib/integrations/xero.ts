@@ -7,7 +7,7 @@
 // Env (live): XERO_CLIENT_ID, XERO_CLIENT_SECRET, XERO_TENANT_ID.
 
 import { createHash } from "crypto";
-import { useMock } from "./mock";
+import { shouldMock } from "./mock";
 
 export interface XeroContactInput {
   accountKey: string;                 // our stable key (billing account id) → deterministic mock id
@@ -175,5 +175,5 @@ function liveClient(): XeroClient {
 
 export function getXero(): XeroClient {
   const hasCreds = !!(process.env.XERO_CLIENT_ID && process.env.XERO_CLIENT_SECRET);
-  return useMock("xero", hasCreds) ? mockClient() : liveClient();
+  return shouldMock("xero", hasCreds) ? mockClient() : liveClient();
 }
