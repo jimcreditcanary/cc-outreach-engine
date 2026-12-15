@@ -59,7 +59,7 @@
     "lucide-react": "^1.17.0",
     "mammoth": "^1.12.0",
     "mupdf": "^1.28.6",
-    "next": "16.2.1",
+    "next": "16.5.1",
     "node-html-parser": "^7.1.0",
     "node-ical": "^0.26.1",
     "pizzip": "^3.3.0",
@@ -70,7 +70,8 @@
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.7",
     "unpdf": "^1.6.2",
-    "zod": "^4.3.6"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.0",
@@ -85,7 +86,6 @@
     "tailwindcss": "^4.3.0",
     "tsx": "^4.21.0",
     "typescript": "^5",
-    "vitest": "^4.1.5",
-    "xlsx": "^0.18.5"
+    "vitest": "^4.1.5"
   }
 }
