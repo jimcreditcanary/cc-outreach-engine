@@ -5,6 +5,7 @@
 // matching row rather than a single page.
 
 import type { NextRequest } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import { serviceClient } from "@/lib/db/client";
 import { resolveOwnerFilter } from "@/lib/auth/owner";
 import { contactSearchOr } from "@/lib/contacts/search";
@@ -26,9 +27,14 @@ interface Row {
   organisation: { name: string | null } | null;
 }
 
-/** Quote a CSV cell only when it contains a delimiter, quote or newline. */
+/**
+ * Quote a CSV cell when it contains a delimiter, quote or newline.
+ * Values that start with =, +, -, @, tab or CR are spreadsheet formulas
+ * (OWASP CSV injection). Prefix a single quote before quoting.
+ */
 function cell(v: unknown): string {
-  const s = v == null ? "" : String(v);
+  let s = v == null ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -64,7 +70,10 @@ export async function GET(req: NextRequest) {
     if (ownerId) query = query.eq("owner_id", ownerId);
     if (newOnly) query = query.eq("status", "new");
     const { data, error } = await query;
-    if (error) break;
+    if (error) {
+      Sentry.captureException(error, { tags: { area: "contacts", step: "export" } });
+      return Response.json({ ok: false, error: "Export failed." }, { status: 500 });
+    }
     const batch = (data ?? []) as unknown as Row[];
     rows.push(...batch);
     if (batch.length < PAGE) break;
