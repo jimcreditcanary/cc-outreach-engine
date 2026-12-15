@@ -1,25 +1,21 @@
 // Daily content-map refresh. Re-crawls every creditcanary.co.uk sitemap into
 // content_assets so the in-app /content page (and the AI drafter's citable-page
 // set) stays current as the site changes. Guarded by CRON_SECRET (Vercel Cron
-// Bearer, or ?token=). The per-page who/when guidance (audience_fit/send_timing)
+// sends a Bearer token). The per-page who/when guidance (audience_fit/send_timing)
 // is a separate, resumable Claude pass — run `npm run content-guidance` for new
 // pages; the crawl here keeps titles/descriptions/structure fresh daily.
 
 import { serviceClient } from "@/lib/db/client";
 import { crawlToContentAssets } from "@/lib/crawl/run";
+import { requireSecret } from "@/lib/auth/requireSecret";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // crawling the full sitemap takes a while
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  if (req.headers.get("authorization") === `Bearer ${secret}`) return true;
-  return new URL(req.url).searchParams.get("token") === secret;
-}
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  const denied = requireSecret(req, "CRON_SECRET");
+  if (denied) return denied;
   try {
     // Leave headroom under maxDuration so we always return cleanly; if the crawl
     // doesn't finish, the next day's run picks up where it left off (upsert).

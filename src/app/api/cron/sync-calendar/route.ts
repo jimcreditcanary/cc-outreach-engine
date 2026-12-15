@@ -6,18 +6,14 @@
 import { serviceClient } from "@/lib/db/client";
 import { syncCalendar } from "@/lib/meetings/sync";
 import { syncGoogleCalendar } from "@/lib/google/sync";
+import { requireSecret } from "@/lib/auth/requireSecret";
 
 export const maxDuration = 60;
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  if (req.headers.get("authorization") === `Bearer ${secret}`) return true;
-  return new URL(req.url).searchParams.get("token") === secret;
-}
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  const denied = requireSecret(req, "CRON_SECRET");
+  if (denied) return denied;
   const db = serviceClient();
   const results: { user_id: string; source: string; ok: boolean; reason?: string; upserted?: number }[] = [];
 

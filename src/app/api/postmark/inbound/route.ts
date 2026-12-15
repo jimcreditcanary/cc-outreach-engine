@@ -12,7 +12,7 @@
 //   6. Honour opt-out instantly.
 
 import { serviceClient } from "@/lib/db/client";
-import { authorized } from "@/lib/webhooks/guard";
+import { requirePostmarkSecret } from "@/lib/webhooks/guard";
 import { addSuppression } from "@/lib/suppress";
 import { isUnsubscribe } from "@/lib/cadence/reply";
 import { snoozeUntil } from "@/lib/cadence/cadence";
@@ -52,7 +52,8 @@ function recipientAddresses(body: PostmarkInbound): string[] {
 }
 
 export async function POST(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  const denied = requirePostmarkSecret(req);
+  if (denied) return denied;
 
   const body = (await req.json().catch(() => null)) as PostmarkInbound | null;
   if (!body) return new Response("bad request", { status: 400 });

@@ -5,16 +5,14 @@
 
 import { serviceClient } from "@/lib/db/client";
 import { markClosedWonCustomers } from "@/lib/onboarding/autostart";
+import { requireSecret } from "@/lib/auth/requireSecret";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: Request): Promise<Response> {
-  const secret = process.env.CRON_SECRET;
-  const auth = req.headers.get("authorization");
-  if (!secret || auth !== `Bearer ${secret}`) {
-    return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
-  }
+  const denied = requireSecret(req, "CRON_SECRET", { format: "json" });
+  if (denied) return denied;
   const result = await markClosedWonCustomers(serviceClient());
   return Response.json({ ok: true, ...result });
 }

@@ -1,9 +1,6 @@
-// Shared-secret guard for Postmark webhook routes. Configure the webhook URL
-// in Postmark with ?token=<POSTMARK_INBOUND_WEBHOOK_SECRET>. If no secret is
-// set (local dev), requests are allowed.
+// Postmark webhook guard. In Postmark, turn on HTTP Basic auth for each hook:
+// username "postmark", password POSTMARK_INBOUND_WEBHOOK_SECRET. Do not put
+// the secret in the URL — query strings are written to access logs.
+// Outside development, a missing secret fails closed (500).
 
-export function authorized(req: Request): boolean {
-  const secret = process.env.POSTMARK_INBOUND_WEBHOOK_SECRET;
-  if (!secret) return true;
-  return new URL(req.url).searchParams.get("token") === secret;
-}
+export { requirePostmarkSecret } from "@/lib/auth/requireSecret";
