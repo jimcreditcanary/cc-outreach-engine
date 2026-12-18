@@ -1191,8 +1191,15 @@ export async function OnboardingReviewPanel({ caseId, nav, share }: { caseId: st
                 {uploads.map((u) => (
                   <li key={u.id} className="rounded-lg border border-neutral-200 bg-white p-3 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-neutral-800">{u.filename}</span>
+                      {ro ? (
+                        <span className="font-medium text-neutral-800">{u.filename}</span>
+                      ) : (
+                        <a href={`/onboarding/${caseId}/upload/${u.id}`} className="font-medium text-blue-700 hover:underline" title="Download the original file">{u.filename} ↓</a>
+                      )}
                       <span className="text-xs text-neutral-400">{kb(u.size_bytes)} · {fmtDate(u.created_at)}</span>
+                      {!ro && (
+                        <a href={`/onboarding/${caseId}/upload/${u.id}?inline=1`} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-700 hover:underline">View ↗</a>
+                      )}
                       {!ro && (
                         <form action={extractUploadAction} className="ml-auto">
                           <input type="hidden" name="case_id" value={caseId} />
