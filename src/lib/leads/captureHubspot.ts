@@ -13,7 +13,7 @@
 import { serviceClient } from "../db/client";
 import { sendTransactional } from "../send/postmark";
 import { resolveInboundOwner, eventMessage, leadNotificationEmail, splitLeadName, type LeadInput, type LeadResult } from "./capture";
-import { recordUrl } from "../hubspot/client";
+import { recordUrl, HubSpotError } from "../hubspot/client";
 import { hubspotRepo, findContactByEmail, findCompanyByName, createCompany, addContactNote } from "../hubspot/repo";
 import { enqueueInboundFollowup } from "../mailer/inbound";
 import { startLeadInvite, inviteEnabled } from "./invite";
@@ -27,6 +27,21 @@ const LEAD_OWNER_ID = process.env.HUBSPOT_LEAD_OWNER_ID ?? "86510668";
 
 function slugify(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+}
+
+/**
+ * HubSpot validates email addresses more strictly than `EMAIL_RE`, so an address can
+ * pass our check and still be rejected on contact create with
+ * `400 … "error":"INVALID_EMAIL"`. That is the submitter's problem, not an outage.
+ */
+export function isInvalidEmailError(e: unknown): boolean {
+  if (!(e instanceof HubSpotError) || e.status !== 400) return false;
+  if (e.message.includes("INVALID_EMAIL")) return true;
+  try {
+    return JSON.stringify(e.body ?? "").includes("INVALID_EMAIL");
+  } catch {
+    return false;
+  }
 }
 
 export async function captureLeadHubspot(input: LeadInput): Promise<LeadResult> {
@@ -64,16 +79,26 @@ export async function captureLeadHubspot(input: LeadInput): Promise<LeadResult> 
     if (input.mobile?.trim()) patch.mobile = input.mobile.trim();
     await hubspotRepo.updateContact(contactId, patch);
   } else {
-    const created = await hubspotRepo.createContact({
-      full_name: name,
-      email,
-      job_title: input.job_title?.trim() || null,
-      mobile: input.mobile?.trim() || null,
-      is_new: true,
-      lead_source: input.source ?? input.kind,
-      company_id: companyId,
-      owner_id: LEAD_OWNER_ID,
-    });
+    let created;
+    try {
+      created = await hubspotRepo.createContact({
+        full_name: name,
+        email,
+        job_title: input.job_title?.trim() || null,
+        mobile: input.mobile?.trim() || null,
+        is_new: true,
+        lead_source: input.source ?? input.kind,
+        company_id: companyId,
+        owner_id: LEAD_OWNER_ID,
+      });
+    } catch (e) {
+      // Same answer as our own EMAIL_RE check, so the route returns 422, not 500.
+      if (isInvalidEmailError(e)) {
+        console.warn("lead capture: HubSpot rejected the contact email as invalid");
+        return { ok: false, error: "A valid email is required." };
+      }
+      throw e;
+    }
     contactId = created.id;
     createdContact = true;
     isNewLead = true;
