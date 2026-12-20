@@ -14,11 +14,29 @@ import { downloadUpload } from "@/lib/onboarding/uploads";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
+const SAFE_INLINE_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "default-src 'none'; sandbox",
+} as const;
+
 /** Make a filename safe for a Content-Disposition header: strip quotes, path
  *  separators and control chars; fall back to a generic name. */
 function safeName(name: string | null): string {
   const base = (name ?? "").replace(/[\\/]/g, "_").replace(/["\r\n\t\x00-\x1f]/g, "").trim();
   return base || "document";
+}
+
+/** Lowercase the media type and drop parameters such as charset. */
+function normalizedType(contentType: string | null): string {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; uploadId: string }> }): Promise<Response> {
@@ -30,13 +48,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!file) return new Response("Not found", { status: 404 });
 
   const name = safeName(file.filename);
-  // ?inline=1 opens it in the browser (handy for PDFs/images); default downloads.
-  const inline = new URL(req.url).searchParams.get("inline") === "1";
+  const mime = normalizedType(file.contentType);
+  // ?inline=1 opens allowlisted PDFs/images in the browser; everything else downloads.
+  const inline = new URL(req.url).searchParams.get("inline") === "1" && SAFE_INLINE_TYPES.has(mime);
   return new Response(new Uint8Array(file.bytes), {
     headers: {
-      "content-type": file.contentType || "application/octet-stream",
+      "content-type": inline ? mime : "application/octet-stream",
       "content-disposition": `${inline ? "inline" : "attachment"}; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`,
       "cache-control": "private, no-store",
+      ...SECURITY_HEADERS,
     },
   });
 }
