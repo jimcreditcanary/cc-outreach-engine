@@ -84,8 +84,14 @@ Bigger drafting runs than the in-app cap: `npm run workflow -- <segment> --limit
   `ANTHROPIC_API_KEY` (funded), `GA4_PROPERTY_ID`,
   `GOOGLE_APPLICATION_CREDENTIALS_JSON` (base64), `CRON_SECRET`,
   `POSTMARK_INBOUND_WEBHOOK_SECRET`, `LEAD_API_KEY`.
-- **Postmark webhooks → prod**: `…/api/postmark/webhook?token=<secret>` and
-  `…/api/postmark/inbound?token=<secret>`.
+- **Postmark webhooks → prod**: HTTP Basic auth on
+  `…/api/postmark/webhook`, `…/api/postmark/inbound`, and
+  `…/api/postmark/granola` if that inbound hook is configured.
+  Username `postmark`, password `POSTMARK_INBOUND_WEBHOOK_SECRET`.
+  Do not put the secret in the URL. A `?token=` query string is ignored.
+- **Vercel Cron**: sends `Authorization: Bearer <CRON_SECRET>`. Cron routes
+  do not accept `?token=`.
+- **Enterprise digest** (`/api/deals/enterprise-digest`): `Authorization: Bearer <DEALS_API_KEY>` only.
 - **Website**: lead forms POST to `/api/leads`; GA4 sends `cc_cid` as a custom
   dimension; abandonment (optional) POSTs `/api/inbound/abandonment`.
 - **First send**: start small (a handful, to yourself/a test address) before a

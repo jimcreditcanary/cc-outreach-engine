@@ -5,21 +5,17 @@
 
 import { serviceClient } from "@/lib/db/client";
 import { sendMirrorAlert } from "@/lib/mirror/alert";
+import { requireSecret } from "@/lib/auth/requireSecret";
 
 export const dynamic = "force-dynamic";
 
 const OBJECTS = ["companies", "contacts", "deals"] as const;
 const MAX_AGE_H = Number(process.env.MIRROR_MAX_AGE_HOURS ?? "26");
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  if (req.headers.get("authorization") === `Bearer ${secret}`) return true;
-  return new URL(req.url).searchParams.get("token") === secret;
-}
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  const denied = requireSecret(req, "CRON_SECRET");
+  if (denied) return denied;
 
   const db = serviceClient();
   const since = new Date(Date.now() - MAX_AGE_H * 3600_000).toISOString();

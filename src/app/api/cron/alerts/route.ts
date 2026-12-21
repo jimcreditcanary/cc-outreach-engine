@@ -21,6 +21,7 @@ import * as Sentry from "@sentry/nextjs";
 import { serviceClient } from "@/lib/db/client";
 import { detectPressAlerts } from "@/lib/alerts/detect";
 import { enrichCompany } from "@/lib/enrich/company";
+import { requireSecret } from "@/lib/auth/requireSecret";
 
 // Allow ~5 min — at 25–30s per enrich worst-case for slow company
 // websites, 100 enrichments can need most of that runway.
@@ -29,15 +30,10 @@ export const maxDuration = 300;
 const MAX_PER_RUN = 100;
 const STALE_DAYS = 14;
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return true;
-  if (req.headers.get("authorization") === `Bearer ${secret}`) return true;
-  return new URL(req.url).searchParams.get("token") === secret;
-}
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  const denied = requireSecret(req, "CRON_SECRET");
+  if (denied) return denied;
   const db = serviceClient();
   const errors: string[] = [];
 
